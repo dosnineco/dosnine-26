@@ -35,6 +35,27 @@ export default function AdvertiserDashboardPage({ overview, isAdmin = false, onR
   const advertisements = Array.isArray(overview?.advertisements) ? overview.advertisements : [];
   const submissions = Array.isArray(overview?.sponsorSubmissions) ? overview.sponsorSubmissions : [];
   const inquiries = Array.isArray(overview?.adInquiries) ? overview.adInquiries : [];
+  const identityVerified = Boolean(
+    overview?.user?.identity_verified ||
+    overview?.user?.id_verification_status === 'approved'
+  );
+  const campaignSubmitted = submissions.length > 0 || advertisements.length > 0;
+  const paymentSubmitted = submissions.some((submission) => {
+    const status = String(submission.payment_status || '').toLowerCase();
+    const submissionStatus = String(submission.status || '').toLowerCase();
+    return Boolean(submission.payment_receipt_submitted_at) ||
+      ['paid', 'verified', 'complete', 'completed'].includes(status) ||
+      submissionStatus === 'approved';
+  }) || advertisements.some((ad) => ad.is_active);
+  const campaignLive = advertisements.some((ad) => ad.is_active);
+  const onboardingSteps = [
+    { label: 'Verify your account', complete: identityVerified, href: '/verify?role=advertiser' },
+    { label: 'Submit your ad and payment', complete: paymentSubmitted, href: '/advertise' },
+    ...(campaignSubmitted
+      ? [{ label: 'Get your ad approved', complete: campaignLive, href: '/advertise' }]
+      : []),
+  ];
+  const nextOnboardingStep = onboardingSteps.findIndex((step) => !step.complete);
 
   const startEditing = (ad) => {
     setEditingAdId(ad.id);
@@ -139,6 +160,58 @@ export default function AdvertiserDashboardPage({ overview, isAdmin = false, onR
             {notice}
           </p>
         )}
+
+        <section aria-label="Getting started" className="mb-8 rounded-2xl bg-gray-50 p-4 sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-bold text-gray-900">Your next steps</h2>
+            <span className="text-sm text-gray-500">
+              {onboardingSteps.filter((step) => step.complete).length}/{onboardingSteps.length} done
+            </span>
+          </div>
+          <ol className="space-y-2">
+            {onboardingSteps.map((step, index) => {
+              const isNext = index === nextOnboardingStep;
+              return (
+                <li
+                  key={step.label}
+                  className={`flex items-center justify-between gap-3 rounded-xl px-3 py-3 ${
+                    step.complete ? 'bg-emerald-50/70' : isNext ? 'bg-white' : 'bg-gray-100/70'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="w-4 shrink-0 text-right text-xs font-semibold text-gray-500"
+                    >
+                      {index + 1}.
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={step.complete}
+                      disabled
+                      readOnly
+                      aria-label={`${step.label}: ${step.complete ? 'complete' : 'not complete'}`}
+                      className="h-5 w-5 shrink-0 accent-emerald-600 disabled:cursor-default disabled:opacity-100"
+                    />
+                    <span className={`truncate text-sm font-medium ${step.complete ? 'text-gray-500' : 'text-gray-900'}`}>
+                      {step.label}
+                    </span>
+                  </div>
+                  {isNext && (
+                    <Link
+                      href={step.href}
+                      className="shrink-0 rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white hover:bg-accent/90"
+                    >
+                      Continue
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {nextOnboardingStep === -1 && (
+            <p className="mt-3 text-sm font-medium text-emerald-700">You’re all set.</p>
+          )}
+        </section>
 
         <section aria-label="Ad performance" className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[

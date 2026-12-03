@@ -6,6 +6,7 @@ import { CheckCircle, XCircle, Clock, Trash2, Phone, Mail, User, Loader2 } from 
 import { useRoleProtection } from '../../lib/useRoleProtection';
 import { isVerifiedAgent } from '../../lib/rbac';
 import BankTransferPaymentPanel from '../../components/BankTransferPaymentPanel';
+import ReviewCountdown from '../../components/ReviewCountdown';
 
 export default function MyApplicationsPage() {
   const { loading: authLoading, userData: initialUserData } = useRoleProtection({ checkAccess: isVerifiedAgent, redirectTo: '/agent/signup' });
@@ -230,6 +231,9 @@ export default function MyApplicationsPage() {
                     {new Date(paymentReceipt.submittedAt).toLocaleString()}
                   </p>
                   <p className="mt-1 text-sm capitalize text-gray-600">Status: {paymentReceipt.status}</p>
+                  {paymentReceipt.status === 'pending' ? (
+                    <ReviewCountdown submittedAt={paymentReceipt.submittedAt} />
+                  ) : null}
                   {paymentReceipt.referenceIds?.length > 0 && (
                     <p className="mt-1 text-xs text-gray-500">
                       Request IDs: {paymentReceipt.referenceIds.join(', ')}

@@ -228,6 +228,21 @@ export default async function handler(req, res) {
         buyerPrequalificationByRequestId.get(request.id) || null,
     }));
 
+    let buyerReadiness = null;
+    if (accountType === 'regular') {
+      const { data: standaloneReadiness, error: standaloneReadinessError } = await db
+        .from('buyer_prequalifications')
+        .select('qualification_level, verification_expires_at')
+        .eq('buyer_user_id', userData.id)
+        .is('service_request_id', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (standaloneReadinessError) throw standaloneReadinessError;
+      buyerReadiness = standaloneReadiness || null;
+    }
+
     let giveaway = null;
     if (accountType === 'regular') {
       const { data: campaign, error: campaignError } = await db.from('giveaway_campaigns')
@@ -359,6 +374,7 @@ export default async function handler(req, res) {
       },
       recentProperties: properties,
       serviceRequests,
+      buyerReadiness,
       giveaway,
       adInquiries,
       adStats: {

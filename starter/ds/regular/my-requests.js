@@ -324,6 +324,12 @@ export default function MyRequestsPage() {
           <header className="dashboard-panel rounded-2xl border border-gray-200 bg-white p-5 sm:p-7">
             <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
               <div>
+                <Link
+                  href="/dashboard"
+                  className="mb-3 inline-flex rounded-xl bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-200"
+                >
+                  Back to dashboard
+                </Link>
                 <p className="dashboard-eyebrow">
                   Your property journey
                 </p>

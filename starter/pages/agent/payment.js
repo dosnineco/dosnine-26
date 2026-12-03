@@ -21,6 +21,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { getSiteSettings } from '../../lib/siteSettings';
 import BankTransferNotes from '../../components/BankTransferNotes';
+import ReviewCountdown from '../../components/ReviewCountdown';
 
 
 
@@ -347,7 +348,7 @@ export default function AgentPayment() {
               <p className="mt-2 text-gray-300 text-sm sm:text-base">
                 {isOwnerUser
                   ? 'Tenant placement support for Jamaican property owners.'
-                  : 'Based on deal value. Choose your plan and get verified in 24 hours.'}
+                  : 'Choose your plan. Payment receipts are reviewed within 2 hours of submission.'}
               </p>
 
 
@@ -634,7 +635,7 @@ export default function AgentPayment() {
                       <li>Upload your receipt below</li>
                     </ol>
                     <p className="text-gray-600 text-xs mt-3 font-semibold">
-                      Verified within 24 hours. Access starts after confirmation.
+                      Receipt review takes up to 2 hours after submission.
                     </p>
                   </div>
                 </div>
@@ -719,8 +720,11 @@ export default function AgentPayment() {
                         : 'Submit transfer receipt'}
                     </button>
                   </form>
+                  {receiptState?.status === 'pending' ? (
+                    <ReviewCountdown submittedAt={receiptState.submittedAt} />
+                  ) : null}
                   <p className="mt-3 text-xs text-gray-500">
-                    Payment is verified within 24 hours. Your access starts after confirmation.
+                    Your access starts after payment is confirmed.
                   </p>
                 </div>
               </div>

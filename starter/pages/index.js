@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { SignUpButton } from '@clerk/nextjs';
 import {
   ArrowRight,
+  ArrowLeft,
   Building2,
   Check,
   Clock3,
@@ -162,27 +163,20 @@ export default function PropertyRequestsPage() {
   />
 
   {/* Image overlays */}
-  <div className="absolute inset-0 bg-black/35" />
-  <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/10" />
-  <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/10" />
+  <div className="absolute inset-0 bg-black/45" />
+  <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-black/20" />
+  <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-[#BF092F]/20" />
 
   {/* Content */}
   <div className="relative z-10 mx-auto flex min-h-[620px] max-w-[1600px] flex-col justify-center px-6 py-24 sm:min-h-[700px] sm:px-12 lg:min-h-[760px] lg:px-20">
 
-    <div className="max-w-3xl text-white">
+    <div className="max-w-4xl text-white">
 
-      <div className="mb-7 flex items-center gap-3">
-        <span className="h-px w-10 bg-[#D8B77A]" />
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[#E8CB98]">
-          {showingGiveaway
-            ? "Exclusive Dosnine Rewards"
-            : "Discover Jamaica with Dosnine"}
-        </p>
-      </div>
+     
 
       {showingGiveaway ? (
         <>
-          <h1 className="max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl">
+          <h1 className="max-w-4xl text-4xl font-black leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
             {giveaway.title}
           </h1>
 
@@ -196,7 +190,7 @@ export default function PropertyRequestsPage() {
 
           {giveawayNow !== null && (
             <div className="mt-7 inline-flex items-center gap-4 border border-white/30 bg-black/25 px-5 py-4 backdrop-blur-md">
-              <Clock3 size={22} className="text-[#E8CB98]" />
+              <Clock3 size={22} className="text-[#FF6B86]" />
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/65">
                   Time until the draw
@@ -214,7 +208,7 @@ export default function PropertyRequestsPage() {
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
             <Link
               href="/premium-payment"
-              className="inline-flex items-center justify-center gap-3 bg-[#D8B77A] px-7 py-4 text-sm font-semibold text-[#171916] transition hover:bg-[#E8CB98]"
+              className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#BF092F] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#a30728] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               Become a Pro to enter
               <ArrowRight size={17} />
@@ -222,7 +216,7 @@ export default function PropertyRequestsPage() {
 
             <Link
               href="/profile#premium-payment"
-              className="inline-flex items-center justify-center border border-white/60 bg-white/10 px-7 py-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-black"
+              className="inline-flex items-center justify-center rounded-xl border border-white/70 bg-white/10 px-7 py-4 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white hover:text-[#171916]"
             >
               Already a member? Upgrade
             </Link>
@@ -230,15 +224,15 @@ export default function PropertyRequestsPage() {
         </>
       ) : (
         <>
-          <h1 className="max-w-3xl text-5xl font-semibold leading-[1.08] tracking-tight sm:text-6xl lg:text-8xl">
+          <h1 className="max-w-4xl text-5xl font-black leading-[0.98] tracking-[-0.045em] sm:text-7xl lg:text-8xl">
             Find your place.
             <br />
-            <span className="font-light italic text-[#E8CB98]">
+            <span className="text-[#FF6B86]">
               Make your move.
             </span>
           </h1>
 
-          <p className="mt-7 max-w-xl text-base leading-8 text-white/85 sm:text-lg">
+          <p className="mt-7 max-w-xl text-base leading-8 text-white/90 sm:text-lg">
             Discover properties, connect with opportunities and
             take your next step in Jamaica's real estate market.
             Everything starts with Dosnine.
@@ -251,7 +245,7 @@ export default function PropertyRequestsPage() {
             >
               <button
                 type="button"
-                className="inline-flex items-center justify-center gap-3 bg-[#D8B77A] px-8 py-4 text-sm font-semibold text-[#171916] transition hover:bg-[#E8CB98]"
+                className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#BF092F] px-8 py-4 text-sm font-bold text-white transition hover:bg-[#a30728] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               >
                 Get started
                 <ArrowRight size={18} />
@@ -260,10 +254,13 @@ export default function PropertyRequestsPage() {
 
             <Link
               href="/listing"
-              className="inline-flex items-center justify-center gap-3 border border-white/70 bg-white/10 px-8 py-4 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white hover:text-black"
+              className="group inline-flex items-center justify-center gap-3 rounded-xl bg-white px-8 py-4 text-sm font-bold text-[#171916] transition hover:bg-gray-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#BF092F]/10 text-[#BF092F] transition group-hover:bg-[#BF092F] group-hover:text-white">
+                <Search size={17} />
+              </span>
               Explore properties
-              <Search size={18} />
+              <ArrowRight size={16} className="text-[#BF092F]" />
             </Link>
           </div>
         </>
@@ -289,7 +286,7 @@ export default function PropertyRequestsPage() {
             )
           }
           aria-label="Previous image"
-          className="flex h-11 w-11 items-center justify-center border border-white/50 transition hover:bg-white hover:text-black"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/50 bg-black/20 transition hover:border-[#BF092F] hover:bg-[#BF092F]"
         >
           <ArrowLeft size={18} />
         </button>
@@ -303,7 +300,7 @@ export default function PropertyRequestsPage() {
             )
           }
           aria-label="Next image"
-          className="flex h-11 w-11 items-center justify-center border border-white/50 transition hover:bg-white hover:text-black"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/50 bg-black/20 transition hover:border-[#BF092F] hover:bg-[#BF092F]"
         >
           <ArrowRight size={18} />
         </button>
@@ -313,7 +310,7 @@ export default function PropertyRequestsPage() {
     {/* Bottom brand signature */}
     {!showingGiveaway && (
       <div className="absolute bottom-9 left-6 flex items-center gap-3 text-white/65 sm:left-12 lg:left-20">
-        <span className="h-px w-8 bg-[#D8B77A]" />
+        <span className="h-px w-8 bg-[#BF092F]" />
         <span className="text-[10px] font-medium uppercase tracking-[0.25em]">
           Your property journey starts here
         </span>

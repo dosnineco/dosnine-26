@@ -171,6 +171,12 @@ export default function ProfilePage() {
   }
 
   const giveaway = profile?.giveaway;
+  const isHomeownerProfile = profile?.profile_intent === 'homeowner';
+  const identityVerified = Boolean(
+    profile?.identity_verified ||
+    profile?.id_verification_status === 'approved'
+  );
+  const ownedPropertyCount = Number(profile?.ownedPropertyCount || 0);
   const eligibilityItems = giveaway ? [
     ['Active Pro account', giveaway.eligibility.isPremium, '/profile#premium-payment'],
   ] : [];
@@ -280,6 +286,67 @@ export default function ProfilePage() {
 
         {error && <p role="alert" className="mb-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
         {notice && <p role="status" className="mb-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
+
+        {profile?.account_type === 'regular' && (
+          <section className="mb-6 rounded-2xl bg-gray-50 p-4 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">Post and manage properties</h2>
+                {!isHomeownerProfile ? (
+                  <p className="mt-1 text-sm text-gray-600">
+                    Set up a verified Homeowner account. Your first property listing is free.
+                  </p>
+                ) : !identityVerified ? (
+                  <p className="mt-1 text-sm text-gray-600">
+                    Verify your identity to unlock property tools. Your first listing is free.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-sm text-gray-600">
+                    {ownedPropertyCount === 0
+                      ? 'Your first property listing is free.'
+                      : profile?.premium
+                        ? 'Your Premium access lets you post additional properties.'
+                        : 'Your free listing has been used. Upgrade to post another property.'}
+                  </p>
+                )}
+              </div>
+              {!isHomeownerProfile ? (
+                <Link
+                  href="/verify?role=homeowner"
+                  className="inline-flex shrink-0 justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent/90"
+                >
+                  Set up Homeowner account
+                </Link>
+              ) : !identityVerified ? (
+                <Link
+                  href="/verify?role=homeowner"
+                  className="inline-flex shrink-0 justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent/90"
+                >
+                  Verify identity
+                </Link>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/properties/my-listings"
+                    className="inline-flex justify-center rounded-xl bg-gray-200 px-4 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-300"
+                  >
+                    Manage properties
+                  </Link>
+                  <Link
+                    href={ownedPropertyCount > 0 && !profile?.premium ? '/profile#premium-payment' : '/properties/new'}
+                    className="inline-flex justify-center rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white hover:bg-accent/90"
+                  >
+                    {ownedPropertyCount === 0
+                      ? 'Post first property · Free'
+                      : profile?.premium
+                        ? 'Post another property'
+                        : 'Upgrade to post another'}
+                  </Link>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {profile?.account_type === 'regular' && (
           <section id="premium-payment" className="mb-6 rounded-2xl bg-gray-50 p-4 sm:p-6">

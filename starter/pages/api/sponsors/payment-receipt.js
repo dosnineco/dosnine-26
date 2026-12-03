@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { readFile } from 'fs/promises';
 import { getDbClient, requireDbUser } from '@/lib/apiAuth';
+import { notifyAdmins } from '@/lib/adminNotifications';
 
 export const config = {
   api: {
@@ -95,7 +96,23 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ success: true, receiptSubmittedAt: submittedAt });
+    let adminEmailSent = false;
+    try {
+      const emailResult = await notifyAdmins(db, {
+        subject: 'Advertiser payment receipt is pending review',
+        details: {
+          'Submission ID': submissionId,
+          'Account email': resolved.user.email || 'Not provided',
+          'Submitted at': submittedAt,
+        },
+      });
+      adminEmailSent = emailResult.failedCount === 0;
+      if (!adminEmailSent) console.error('Advertiser payment notification was not delivered to every recipient.');
+    } catch (emailError) {
+      console.error('Failed to notify admins about pending advertiser payment:', emailError);
+    }
+
+    return res.status(200).json({ success: true, receiptSubmittedAt: submittedAt, adminEmailSent });
   } catch (error) {
     const status = Number(error?.httpCode);
     if (status === 413) {

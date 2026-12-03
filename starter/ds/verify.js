@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/router';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
   SignedIn,
   SignedOut,
@@ -26,6 +27,7 @@ import {
 import { clearUserCache } from '../lib/useRoleProtection';
 import ContinueOnPhone from '../components/ContinueOnPhone';
 import AgentSignup from '../components/AgentSignup';
+import ReviewCountdown from '../components/ReviewCountdown';
 
 const ROLE_OPTIONS = [
   { value: 'tenant', label: 'Tenant' },
@@ -76,6 +78,7 @@ function VerifyIdentityPageContent() {
   const [savingAccount, setSavingAccount] = useState(false);
   const [checking, setChecking] = useState(true);
   const [identityVerified, setIdentityVerified] = useState(false);
+  const [verificationSubmittedAt, setVerificationSubmittedAt] = useState('');
   const [form, setForm] = useState({
     fullName: user?.fullName || '',
     phone: '',
@@ -128,7 +131,15 @@ function VerifyIdentityPageContent() {
           selectedRole !== savedRole;
         const needsHomeownerVerification =
           hasRoleSelection && selectedRole === 'homeowner';
-        if (isRegularAccount && !isChangingRegularIntent && !needsHomeownerVerification) {
+        const needsAdvertiserSwitch = isRegularAccount &&
+          hasRoleSelection &&
+          selectedRole === 'advertiser';
+        if (
+          isRegularAccount &&
+          !isChangingRegularIntent &&
+          !needsHomeownerVerification &&
+          !needsAdvertiserSwitch
+        ) {
           router.replace('/dashboard');
           return;
         }
@@ -155,12 +166,27 @@ function VerifyIdentityPageContent() {
           }
         }
         if (savedRole && ROLE_OPTIONS.some((option) => option.value === savedRole)) {
-          setRole(isChangingRegularIntent ? selectedRole : savedRole);
+          setRole(isChangingRegularIntent || needsAdvertiserSwitch ? selectedRole : savedRole);
           setRoleLocked(!isRegularAccount);
         }
         if (isVerified) {
           if (typeof window !== 'undefined' && user?.id) {
             window.localStorage.removeItem(`verification_pending_${user.id}`);
+            window.localStorage.removeItem(`verification_submitted_at_${user.id}`);
+          }
+          if (needsAdvertiserSwitch) {
+            const token = await getToken();
+            await axios.post(
+              '/api/user/account-type',
+              { accountType: 'advertiser', switchToAdvertiser: true },
+              {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                withCredentials: true,
+              }
+            );
+            clearUserCache(user.id);
+            window.location.assign('/advertise');
+            return;
           }
           if (!isChangingRegularIntent && selectedRole !== 'agent' && savedRole !== 'agent') {
             router.replace(savedRole === 'agent' ? '/agent/dashboard' : '/dashboard');
@@ -170,8 +196,15 @@ function VerifyIdentityPageContent() {
         const pendingLocally = typeof window !== 'undefined' && user?.id
           ? window.localStorage.getItem(`verification_pending_${user.id}`) === 'true'
           : false;
-        if (data?.id_verification_status === 'pending' || pendingLocally) {
+        if (
+          ['pending', 'submitted', 'under_review'].includes(String(data?.id_verification_status || '').toLowerCase()) ||
+          pendingLocally
+        ) {
           setSubmitted(true);
+          const localSubmittedAt = typeof window !== 'undefined' && user?.id
+            ? window.localStorage.getItem(`verification_submitted_at_${user.id}`)
+            : '';
+          setVerificationSubmittedAt(data?.id_verification_submitted_at || localSubmittedAt || '');
         }
       } catch (error) {
         console.error('Profile lookup failed:', error);
@@ -237,6 +270,9 @@ function VerifyIdentityPageContent() {
     clearUserCache(user?.id);
     if (typeof window !== 'undefined' && user?.id) {
       window.localStorage.setItem(`verification_pending_${user.id}`, 'true');
+      const submittedAt = new Date().toISOString();
+      window.localStorage.setItem(`verification_submitted_at_${user.id}`, submittedAt);
+      setVerificationSubmittedAt(submittedAt);
     }
     toast.success('Verification submitted from your phone');
     setSubmitted(true);
@@ -298,11 +334,14 @@ function VerifyIdentityPageContent() {
 
       toast.dismiss(toastId);
       if (response.data?.success) {
+        const submittedAt = response.data.submittedAt || new Date().toISOString();
         toast.success('ID verification submitted successfully');
         clearUserCache(user.id);
         if (typeof window !== 'undefined' && user?.id) {
           window.localStorage.setItem(`verification_pending_${user.id}`, 'true');
+          window.localStorage.setItem(`verification_submitted_at_${user.id}`, submittedAt);
         }
+        setVerificationSubmittedAt(submittedAt);
         setSubmitted(true);
       } else {
         throw new Error(response.data?.error || 'Verification failed');
@@ -368,15 +407,18 @@ function VerifyIdentityPageContent() {
             Thanks — your Jamaican ID is under review. We manually check every submission to keep the platform
             safe and prevent fraud.
           </p>
-          <p className="inline-flex items-center gap-2 text-sm font-medium text-accent bg-accent/10 rounded-full px-4 py-2 mb-6">
-            <ShieldCheck className="w-4 h-4" />
-            Typically approved within a few hours
-          </p>
+          <div className="mb-6 rounded-xl bg-accent/10 px-4 py-3 text-left">
+            <p className="inline-flex items-center gap-2 text-sm font-semibold text-accent">
+              <ShieldCheck className="w-4 h-4" />
+              We review verification within 2 hours
+            </p>
+            <ReviewCountdown submittedAt={verificationSubmittedAt} />
+          </div>
           <button
-            onClick={() => router.replace('/')}
+            onClick={() => router.replace('/dashboard')}
             className="w-full bg-accent hover:bg-accent/90 text-white font-semibold py-3.5 rounded-xl transition shadow-sm shadow-accent/30"
           >
-            Back to home
+            Back to dashboard
           </button>
         </div>
       </div>
@@ -393,6 +435,14 @@ function VerifyIdentityPageContent() {
     return (
       <main className="dashboard-inspired min-h-screen bg-gray-50 px-4 py-12">
         <div className="mx-auto max-w-4xl">
+          {existingAccountType && (
+            <Link
+              href="/dashboard"
+              className="mb-4 inline-flex rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+            >
+              Back to dashboard
+            </Link>
+          )}
           <header className="dashboard-panel mx-auto mb-6 max-w-2xl p-6 text-center sm:p-8">
             <p className="dashboard-eyebrow">Set up your profile</p>
             <h1 className="dashboard-page-heading mt-2 text-3xl">What type of account do you need?</h1>
@@ -412,7 +462,7 @@ function VerifyIdentityPageContent() {
               const Icon = option.icon;
               const selected = role === option.value;
               const accountTypeConflict = existingAccountType === 'regular' &&
-                ['advertiser', 'agent'].includes(option.value);
+                option.value === 'agent';
               return (
                 <button
                   key={option.value}
@@ -472,6 +522,14 @@ function VerifyIdentityPageContent() {
 
   return (
     <main className="dashboard-inspired min-h-screen bg-gray-50 px-4 py-8 sm:py-12">
+      <div className="mx-auto mb-4 max-w-3xl">
+        <Link
+          href="/dashboard"
+          className="inline-flex rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+        >
+          Back to dashboard
+        </Link>
+      </div>
       <section className="dashboard-panel mx-auto max-w-3xl overflow-hidden rounded-2xl">
         <header className="border-b border-gray-200 px-5 py-6 sm:px-8">
           <div className="flex flex-wrap items-start justify-between gap-4">

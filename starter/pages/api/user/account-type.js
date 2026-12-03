@@ -29,7 +29,22 @@ export default async function handler(req, res) {
 
     const db = getDbClient();
     const existingType = resolved.user?.account_type;
-    if (existingType && existingType !== accountType) {
+    const switchingRegularToAdvertiser =
+      req.body?.switchToAdvertiser === true &&
+      existingType === 'regular' &&
+      accountType === 'advertiser';
+    if (switchingRegularToAdvertiser) {
+      const identityVerified = Boolean(
+        resolved.user.identity_verified ||
+        resolved.user.id_verification_status === 'approved'
+      );
+      if (!identityVerified) {
+        return res.status(403).json({ error: 'Verify your identity before switching to an Advertiser account.' });
+      }
+      if (['flagged', 'deactivated'].includes(String(resolved.user.account_status || '').toLowerCase())) {
+        return res.status(403).json({ error: 'This account cannot be switched to an Advertiser account.' });
+      }
+    } else if (existingType && existingType !== accountType) {
       return res.status(409).json({ error: 'Your account type has already been set.' });
     }
     const updates = {

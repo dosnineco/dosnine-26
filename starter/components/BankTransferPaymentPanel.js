@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Loader2, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 import BankTransferNotes from './BankTransferNotes';
+import ReviewCountdown from './ReviewCountdown';
 
 const bankDetails = [
   {
@@ -125,6 +126,7 @@ export default function BankTransferPaymentPanel({
             }`}>
               <p className="font-semibold capitalize">Receipt {receipt.status || 'submitted'}</p>
               {receipt.submittedAt ? <p className="mt-1">{new Date(receipt.submittedAt).toLocaleString()}</p> : null}
+              {receipt.status === 'pending' ? <ReviewCountdown submittedAt={receipt.submittedAt} /> : null}
               {receipt.status === 'rejected' ? <p className="mt-1">Upload a corrected receipt to try again.</p> : null}
             </div>
           ) : null}

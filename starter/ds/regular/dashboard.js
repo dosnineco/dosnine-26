@@ -13,7 +13,6 @@ import {
   DollarSign,
   ClipboardList,
   ShieldCheck,
-  LockKeyhole,
   Bed,
   Bath,
   MapPin,
@@ -107,6 +106,7 @@ export default function RegularDashboard() {
   const [stats, setStats] = useState({ properties: 0, applications: 0, activeListings: 0 });
   const [recentProperties, setRecentProperties] = useState([]);
   const [serviceRequests, setServiceRequests] = useState([]);
+  const [standaloneBuyerReadiness, setStandaloneBuyerReadiness] = useState(null);
   const [adInquiries, setAdInquiries] = useState([]);
   const [advertisements, setAdvertisements] = useState([]);
   const [verifiedAdvertisements, setVerifiedAdvertisements] = useState([]);
@@ -123,7 +123,6 @@ export default function RegularDashboard() {
   const [redirecting, setRedirecting] = useState(false);
   const [agentData, setAgentData] = useState(null);
   const [premiumExpiresAt, setPremiumExpiresAt] = useState(null);
-  const [premiumStatusLoaded, setPremiumStatusLoaded] = useState(false);
   const [premiumPrice, setPremiumPrice] = useState(3178.4);
   const [giveaway, setGiveaway] = useState(null);
   const [giveawayNow, setGiveawayNow] = useState(Date.now());
@@ -136,6 +135,7 @@ export default function RegularDashboard() {
   const [userType, setUserType] = useState('landlord');
   const [accountType, setAccountType] = useState(null);
   const [profileIntent, setProfileIntent] = useState(null);
+  const [identityVerified, setIdentityVerified] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [dashboardError, setDashboardError] = useState('');
   const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
@@ -163,12 +163,105 @@ export default function RegularDashboard() {
   const isRegularOwner = () => userType !== 'agent';
   const isTenantProfile = profileIntent === 'tenant';
   const isHomeownerProfile = profileIntent === 'homeowner';
+  const standaloneReadinessExpiresAt = standaloneBuyerReadiness?.verification_expires_at
+    ? new Date(standaloneBuyerReadiness.verification_expires_at).getTime()
+    : NaN;
+  const standaloneReadinessComplete = Boolean(
+    standaloneBuyerReadiness &&
+    clampBuyerLevel(standaloneBuyerReadiness.qualification_level) >= 3 &&
+    (!Number.isFinite(standaloneReadinessExpiresAt) || standaloneReadinessExpiresAt > Date.now())
+  );
   const buyerReadinessLevel = Math.max(
     0,
+    standaloneBuyerReadiness ? clampBuyerLevel(standaloneBuyerReadiness.qualification_level) : 0,
     ...serviceRequests
       .filter((request) => String(request.request_type || '').toLowerCase() === 'buy')
-      .map((request) => clampBuyerLevel(request.buyer_prequalification?.qualification_level))
+      .map((request) => request.buyer_prequalification
+        ? clampBuyerLevel(request.buyer_prequalification.qualification_level)
+        : 0)
   );
+  const purchaseRequests = serviceRequests.filter(
+    (request) => String(request.request_type || '').toLowerCase() === 'buy'
+  );
+  const requestNeedingReadiness = purchaseRequests.find((request) => {
+    const qualification = request.buyer_prequalification;
+    const expiresAt = qualification?.verification_expires_at
+      ? new Date(qualification.verification_expires_at).getTime()
+      : NaN;
+    return clampBuyerLevel(qualification?.qualification_level) < 3 ||
+      (Number.isFinite(expiresAt) && expiresAt <= Date.now());
+  });
+  const readinessComplete = purchaseRequests.length > 0
+    ? !requestNeedingReadiness
+    : standaloneReadinessComplete;
+  const onboardingSteps = [
+    ...(isHomeownerProfile
+      ? [
+          {
+            number: '1',
+            label: 'Verify your account',
+            complete: identityVerified,
+            actionLabel: 'Verify',
+            href: `/verify?role=${profileIntent || 'homeowner'}`,
+          },
+          {
+            number: '2',
+            label: 'List your first property',
+            complete: stats.properties > 0,
+            actionLabel: 'List property',
+            href: '/properties/new',
+          },
+        ]
+      : [
+          {
+            number: '1',
+            label: 'Verify your account',
+            complete: identityVerified,
+            actionLabel: 'Verify',
+            href: `/verify?role=${profileIntent || 'tenant'}`,
+          },
+          {
+            number: '2',
+            label: 'Create a property request',
+            complete: serviceRequests.length > 0,
+            actionLabel: 'Create request',
+            href: '/request',
+          },
+        ]),
+    {
+      number: '2.1',
+      nested: true,
+      label: 'Buyer readiness',
+      detail: buyerReadinessLevel
+        ? `Level ${buyerReadinessLevel} of 4`
+        : purchaseRequests.length > 0
+          ? 'Not started'
+          : 'For home buyers',
+      complete: readinessComplete,
+      optional: true,
+      actionLabel: buyerReadinessLevel ? 'Update' : 'Start',
+      href: purchaseRequests.length > 0
+        ? {
+            pathname: '/buyer-prequalification',
+            query: { serviceRequestId: requestNeedingReadiness?.id || purchaseRequests[0].id },
+          }
+        : '/buyer-prequalification',
+    },
+    {
+      number: '3',
+      label: premiumExpiresAt ? 'Pro membership active' : 'Upgrade to Pro',
+      detail: premiumExpiresAt
+        ? `Active until ${new Date(premiumExpiresAt).toLocaleDateString()}`
+        : `1 month · J$${premiumPrice.toLocaleString('en-JM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      secondaryDetail: `Free 30-day boost · Off-market access · ${giveaway?.title || 'Airbnb member giveaways'}`,
+      complete: Boolean(premiumExpiresAt),
+      optional: true,
+      actionLabel: 'Upgrade',
+      href: '/profile#premium-payment',
+    },
+  ];
+  const requiredOnboardingSteps = onboardingSteps.filter((step) => !step.optional);
+  const nextOnboardingStep = onboardingSteps.findIndex((step) => !step.complete);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -349,6 +442,7 @@ export default function RegularDashboard() {
         account.identity_verified ||
         account.id_verification_status === 'approved'
       );
+      setIdentityVerified(identityVerified);
       if (
         !admin &&
         ((!identityVerified && selectedType !== 'regular') ||
@@ -412,10 +506,13 @@ export default function RegularDashboard() {
           ? payload.user.premium_service_request_expires
           : null
       );
-      setPremiumStatusLoaded(true);
       setUserType(payload?.user?.user_type || 'landlord');
       setAccountType(payload?.user?.account_type || (payload?.user?.user_type === 'agent' ? 'agent' : null));
       setProfileIntent(payload?.user?.profile_intent || null);
+      setIdentityVerified(Boolean(
+        payload?.user?.identity_verified ||
+        payload?.user?.id_verification_status === 'approved'
+      ));
       setIsAdmin(payload?.user?.role === 'admin');
       setShowAgentPrompt(!agent);
 
@@ -431,6 +528,7 @@ export default function RegularDashboard() {
 
       setRecentProperties(Array.isArray(payload?.recentProperties) ? payload.recentProperties : []);
       setServiceRequests(Array.isArray(payload?.serviceRequests) ? payload.serviceRequests : []);
+      setStandaloneBuyerReadiness(payload?.buyerReadiness || null);
       setGiveaway(payload?.giveaway || null);
       setAdInquiries(Array.isArray(payload?.adInquiries) ? payload.adInquiries : []);
       setAdvertisements(Array.isArray(payload?.advertisements) ? payload.advertisements : []);
@@ -450,6 +548,7 @@ export default function RegularDashboard() {
       setStats({ properties: 0, applications: 0, activeListings: 0 });
       setRecentProperties([]);
       setServiceRequests([]);
+      setStandaloneBuyerReadiness(null);
       setGiveaway(null);
       setAdInquiries([]);
       setAdvertisements([]);
@@ -568,7 +667,10 @@ export default function RegularDashboard() {
       <>
         <AdvertiserDashboard
           overview={{
-            user: { role: isAdmin ? 'admin' : 'user' },
+            user: {
+              role: isAdmin ? 'admin' : 'user',
+              identity_verified: identityVerified,
+            },
             adStats,
             advertisements,
             sponsorSubmissions,
@@ -610,6 +712,70 @@ export default function RegularDashboard() {
           </Link>
         </div>
 
+        {accountType === 'regular' && !isAdmin && !loading && (
+          <section aria-label="Getting started" className="mb-8 rounded-2xl bg-gray-50 p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-gray-900">Your next steps</h2>
+              <span className="text-sm text-gray-500">
+                {requiredOnboardingSteps.filter((step) => step.complete).length}/{requiredOnboardingSteps.length} main steps done
+              </span>
+            </div>
+            <ol className="list-none space-y-2">
+              {onboardingSteps.map((step, index) => {
+                const isNext = index === nextOnboardingStep;
+                return (
+                  <li
+                    key={step.label}
+                    aria-current={isNext ? 'step' : undefined}
+                    className={`flex items-center justify-between gap-3 rounded-xl px-3 py-3 ${
+                      step.complete ? 'bg-emerald-50/70' : isNext ? 'bg-white' : 'bg-gray-100/70'
+                    } ${step.nested ? 'ml-8' : ''}`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="w-7 shrink-0 text-right text-xs font-semibold text-gray-500"
+                      >
+                        {step.number}{step.nested ? '' : '.'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={step.complete}
+                        disabled
+                        readOnly
+                        aria-label={`${step.label}: ${step.complete ? 'complete' : 'not complete'}`}
+                        className="h-5 w-5 shrink-0 accent-emerald-600 disabled:cursor-default disabled:opacity-100"
+                      />
+                      <div className="min-w-0">
+                        <span className={`block truncate text-sm font-medium ${step.complete ? 'text-gray-500' : 'text-gray-900'}`}>
+                          {step.label}
+                          {step.optional && <span className="ml-2 text-xs font-normal text-gray-500">Optional</span>}
+                        </span>
+                        {step.detail && <span className="block text-xs text-gray-500">{step.detail}</span>}
+                        {step.secondaryDetail && <span className="block text-xs text-gray-500">{step.secondaryDetail}</span>}
+                      </div>
+                    </div>
+                    {!step.complete && (
+                      <Link
+                        href={step.href}
+                        className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${
+                          isNext
+                            ? 'bg-accent text-white hover:bg-accent/90'
+                            : 'bg-white text-gray-700 hover:bg-gray-200'
+                        }`}
+                      >
+                        {step.actionLabel || 'Continue'}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            {nextOnboardingStep === -1 && (
+              <p className="mt-3 text-sm font-medium text-emerald-700">All steps complete.</p>
+            )}
+          </section>
+        )}
+
         {accountType === 'regular' && !isHomeownerProfile && !homeownerUpgradeDismissed && (
           <section className="relative mb-8 flex flex-col gap-4 rounded-2xl bg-accent/5 p-5 pr-14 sm:flex-row sm:items-center sm:justify-between sm:p-6 sm:pr-14">
             <div className="flex items-start gap-3">
@@ -644,73 +810,42 @@ export default function RegularDashboard() {
           </section>
         )}
 
-        {accountType === 'regular' && premiumStatusLoaded && !premiumExpiresAt && (
-          <Link
-            href="/profile#premium-payment"
-            className="mb-8 flex flex-col gap-4 rounded-2xl bg-white p-5 ring-1 ring-gray-200 transition hover:ring-accent sm:flex-row sm:items-center sm:justify-between sm:p-6"
-          >
-            <div className="flex items-start gap-3">
-              <LockKeyhole className="mt-1 h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-accent">1-month upgrade · J${premiumPrice.toLocaleString('en-JM', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                <p className="mt-1 text-sm leading-6 text-gray-600">
-                  Post more than one property and get one free 30-day visibility boost, Get a chance to win Airbnb Stays and access to Off-market properties. 
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex shrink-0 items-center justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90">
-              Upgrade
-            </span>
-          </Link>
-        )}
-
         {accountType === 'regular' && (
-          <section className="mb-8 rounded-2xl bg-accent/5 p-6 ring-1 ring-accent/15">
+          <section aria-label="Member reward" className="mb-6 rounded-2xl bg-accent/5 p-4 ring-1 ring-accent/15 sm:p-5">
             {giveaway ? (
-              <>
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <Gift className="mt-1 h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
-                    <div>
-                      <p className="text-sm font-semibold uppercase tracking-wide text-accent">Member reward</p>
-                      <h2 className="mt-1 text-2xl font-bold text-gray-900">{giveaway.title}</h2>
-                      <p className="mt-1 text-gray-700">{giveaway.prize_description}</p>
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-white px-4 py-3 text-center">
-                    <p className="text-xs font-semibold uppercase text-gray-500">Giveaway countdown</p>
-                    <p className="mt-1 font-mono text-lg font-bold text-gray-900">{giveawayCountdown}</p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-accent">
+                    <Gift className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-accent">Member reward</p>
+                    <h2 className="truncate text-lg font-bold text-gray-900">{giveaway.title || giveaway.prize_description}</h2>
                   </div>
                 </div>
-                <p className="mt-5 text-sm font-semibold text-gray-800">
-                  {giveaway.eligible ? 'You qualify for this giveaway.' : 'Complete the requirements below to qualify.'}
-                </p>
-                <ol className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {[
-                    ['Active Pro account', giveaway.eligibility.isPremium, '/profile#premium-payment'],
-                  ].map(([label, complete, href], index) => (
-                    <li key={label} className="flex items-center gap-2 text-sm text-gray-700">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-gray-700" aria-hidden="true">
-                        {index + 1}
-                      </span>
-                      <CheckCircle2 className={`h-4 w-4 ${complete ? 'text-emerald-600' : 'text-gray-300'}`} aria-hidden="true" />
-                      <Link href={href} className="font-medium text-accent underline-offset-2 hover:underline">
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ol>
-              </>
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  <div className="rounded-xl bg-white px-3 py-2">
+                    <p className="text-[10px] font-semibold uppercase text-gray-500">Ends in</p>
+                    <p className="font-mono text-sm font-bold text-gray-900">{giveawayCountdown}</p>
+                  </div>
+                  <span className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold ${
+                    giveaway.eligible ? 'bg-emerald-50 text-emerald-800' : 'bg-white text-gray-700'
+                  }`}>
+                    <CheckCircle2 className={`h-4 w-4 ${giveaway.eligible ? 'text-emerald-600' : 'text-gray-400'}`} aria-hidden="true" />
+                    {giveaway.eligible ? 'You qualify' : 'Active Pro required'}
+                  </span>
+                  {!giveaway.eligible && (
+                    <Link
+                      href="/profile#premium-payment"
+                      className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent/90"
+                    >
+                      Upgrade
+                    </Link>
+                  )}
+                </div>
+              </div>
             ) : (
-              <>
-                <p className="font-semibold text-gray-900">No giveaway is open right now</p>
-                <p className="mt-1 text-sm text-gray-600">
-                  When the next reward opens, its prize, eligibility checklist, and countdown will appear here.
-                </p>
-                <p className="mt-3 text-sm text-gray-600">
-                  To qualify, activate a Pro plan.
-                </p>
-              </>
+              <p className="text-sm font-semibold text-gray-700">No member reward is open right now.</p>
             )}
           </section>
         )}
@@ -722,40 +857,33 @@ export default function RegularDashboard() {
               isHomeownerProfile ? 'xl:grid-cols-4' : 'xl:grid-cols-2'
             }`}
           >
-            {/* Card 1 — Submit a request */}
-            <Link
-              href="/request"
-              className="group rounded-2xl bg-accent/5 p-5 transition-colors hover:bg-accent/10"
-            >
-              <div className="flex items-start gap-4">
-                <span className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white">
-                  <FileText size={21} aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-accent">Request</p>
-                    <ArrowUpRight
-                      size={18}
-                      className="shrink-0 text-accent transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                      aria-hidden="true"
-                    />
+            {isHomeownerProfile && (
+              <Link
+                href="/request"
+                className="group rounded-2xl bg-accent/5 p-5 transition-colors hover:bg-accent/10"
+              >
+                <div className="flex items-start gap-4">
+                  <span className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-white">
+                    <FileText size={21} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-accent">Request</p>
+                      <ArrowUpRight
+                        size={18}
+                        className="shrink-0 text-accent transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <h3 className="mt-1 text-lg font-semibold text-gray-900">Submit a Property Request</h3>
+                    <p className="mt-1.5 text-sm leading-6 text-gray-700">Tell us what property you are looking for.</p>
                   </div>
-                  <h3 className="mt-1 text-lg font-semibold text-gray-900">
-                    {isTenantProfile
-                      ? 'Find a Property'
-                      : 'Submit a Property Request'}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-6 text-gray-700">
-                    {isTenantProfile
-                      ? 'Tell us what you need in a home and track the search from your dashboard.'
-                      : 'Tell us what property you are looking for.'}
-                  </p>
                 </div>
-              </div>
-            </Link>
+              </Link>
+            )}
 
             {/* Card 2 — My Requests */}
-            {accountType === 'regular' && (
+            {accountType === 'regular' && serviceRequests.length > 0 && (
               <Link
                 href="/my-requests"
                 className="group rounded-2xl border border-gray-200 bg-white p-5 transition-colors hover:border-accent/40 hover:bg-gray-50"
@@ -845,33 +973,6 @@ export default function RegularDashboard() {
                     <p className="mt-1.5 text-sm leading-6 text-white/85">
                       Your first property is free. Premium is required to post more than one.
                     </p>
-                  </div>
-                </div>
-              </Link>
-            )}
-            {accountType === 'regular' && (
-              <Link
-                href="/buyer-prequalification"
-                className="group rounded-2xl border-l-4 border-accent bg-gray-50 p-5 transition-colors hover:bg-gray-100"
-              >
-                <div className="flex items-start gap-4">
-                  <span className="mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-accent">
-                    <ShieldCheck size={21} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gray-600">Buyer readiness</p>
-                      <ArrowUpRight size={18} className="shrink-0 text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
-                    </div>
-                    <h3 className="mt-1 text-lg font-semibold text-gray-900">
-                      {`Current level: ${buyerReadinessLevel ? `Level ${buyerReadinessLevel}` : 'Not started'}`}
-                    </h3>
-                    <p className="mt-1.5 text-sm leading-6 text-gray-600">
-                      Complete buyer verification to unlock verified buyer benefits.
-                    </p>
-                    <span className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-accent">
-                      Update readiness level <ArrowRight size={16} aria-hidden="true" />
-                    </span>
                   </div>
                 </div>
               </Link>

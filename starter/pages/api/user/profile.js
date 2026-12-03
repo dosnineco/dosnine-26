@@ -117,9 +117,10 @@ export default async function handler(req, res) {
       { data: buyerReadiness, error: buyerError },
       { data: campaign, error: campaignError },
       { data: premiumReceipt, error: premiumReceiptError },
+      { count: ownedPropertyCount, error: ownedPropertyCountError },
     ] = await Promise.all([
       db.from('users')
-        .select('id, clerk_id, email, full_name, phone, profile_image_url, role, account_type, profile_intent, user_type, identity_verified, id_verification_status, created_at, last_active_at, premium_service_request, premium_service_request_expires')
+        .select('id, clerk_id, email, full_name, phone, profile_image_url, role, account_type, profile_intent, user_type, identity_verified, id_verification_status, id_verification_submitted_at, created_at, last_active_at, premium_service_request, premium_service_request_expires')
         .eq('id', resolved.user.id)
         .single(),
       db.from('agents').select('*').eq('user_id', resolved.user.id).maybeSingle(),
@@ -146,6 +147,11 @@ export default async function handler(req, res) {
           .limit(1)
           .maybeSingle()
         : Promise.resolve({ data: null, error: null }),
+      resolved.user.account_type === 'regular'
+        ? db.from('properties')
+          .select('id', { count: 'exact', head: true })
+          .eq('owner_id', resolved.user.id)
+        : Promise.resolve({ count: 0, error: null }),
     ]);
 
     if (userError) throw userError;
@@ -155,6 +161,7 @@ export default async function handler(req, res) {
     if (buyerError) throw buyerError;
     if (campaignError) throw campaignError;
     if (premiumReceiptError) throw premiumReceiptError;
+    if (ownedPropertyCountError) throw ownedPropertyCountError;
 
     let premiumPaymentReceipt = null;
     if (premiumReceipt) {
@@ -194,6 +201,7 @@ export default async function handler(req, res) {
       ...userData,
       agent: agentData || null,
       premium: eligibility.isPremium,
+      ownedPropertyCount: Number(ownedPropertyCount || 0),
       premiumPaymentReceipt,
       rentalReadiness: rentalReadiness || null,
       readiness: {

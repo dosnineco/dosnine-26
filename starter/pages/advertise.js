@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import BankTransferNotes from '@/components/BankTransferNotes';
+import ReviewCountdown from '@/components/ReviewCountdown';
+import { clearUserCache } from '@/lib/useRoleProtection';
 
 const plans = [
   {
@@ -350,6 +352,22 @@ const isValidSubmissionId = (value) =>
     String(value || '').trim()
   );
 
+async function readApiResponse(response, endpoint) {
+  const text = await response.text();
+  if (!text.trim()) return {};
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    console.error('Invalid JSON response from advertiser API', {
+      endpoint,
+      status: response.status,
+      contentType: response.headers.get('content-type'),
+    });
+    throw new Error(`Unexpected response from ${endpoint} (HTTP ${response.status}).`);
+  }
+}
+
 const PreviewPlaceholder = ({ className = '' }) => (
   <span className={`block animate-pulse rounded bg-slate-200 ${className}`} aria-hidden="true" />
 );
@@ -674,6 +692,8 @@ export default function AdvertisePage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [advertiserAccess, setAdvertiserAccess] = useState('checking');
   const [accountType, setAccountType] = useState(null);
+  const [accountProfile, setAccountProfile] = useState(null);
+  const [switchingAccount, setSwitchingAccount] = useState(false);
   const [imageFiles, setImageFiles] = useState([]);
   const [imagePreviews, setImagePreviews] = useState([]);
   const [restoredFromStorage, setRestoredFromStorage] = useState(false);
@@ -792,8 +812,21 @@ export default function AdvertisePage() {
           data?.account_type ||
           (data?.user_type === 'advertiser' ? 'advertiser' : null);
         if (!active) return;
+        setAccountProfile(data);
         setAccountType(currentAccountType);
-        setAdvertiserAccess(currentAccountType === 'advertiser' ? 'allowed' : 'required');
+        setForm((previous) => ({
+          ...previous,
+          contact_name: previous.contact_name || data?.full_name || '',
+          phone: previous.phone || data?.phone || '',
+          email: previous.email || data?.email || user?.primaryEmailAddress?.emailAddress || '',
+        }));
+        const accountVerified = Boolean(
+          data?.identity_verified ||
+          data?.id_verification_status === 'approved'
+        );
+        setAdvertiserAccess(
+          currentAccountType === 'advertiser' && accountVerified ? 'allowed' : 'required'
+        );
       } catch (error) {
         console.error('Failed to verify advertiser access:', error);
         if (active) setAdvertiserAccess('error');
@@ -804,7 +837,48 @@ export default function AdvertisePage() {
     return () => {
       active = false;
     };
-  }, [isSignedIn, user?.id]);
+  }, [isSignedIn, user?.id, user?.primaryEmailAddress?.emailAddress]);
+
+  const identityVerified = Boolean(
+    accountProfile?.identity_verified ||
+    accountProfile?.id_verification_status === 'approved'
+  );
+
+  const switchToAdvertiserAccount = async () => {
+    if (switchingAccount) return;
+    setSwitchingAccount(true);
+    setSubmitError('');
+    try {
+      const token = await getToken();
+      const { data } = await axios.post(
+        '/api/user/account-type',
+        { accountType: 'advertiser', switchToAdvertiser: true },
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          withCredentials: true,
+        }
+      );
+      if (!data?.success || data?.user?.account_type !== 'advertiser') {
+        throw new Error(data?.error || 'Unable to switch to an Advertiser account.');
+      }
+      clearUserCache(user?.id);
+      setAccountType('advertiser');
+      setAdvertiserAccess('allowed');
+      setForm((previous) => ({
+        ...previous,
+        contact_name: previous.contact_name || accountProfile?.full_name || '',
+        phone: previous.phone || accountProfile?.phone || '',
+        email: previous.email || accountProfile?.email || user?.primaryEmailAddress?.emailAddress || '',
+      }));
+      toast.success('Advertiser account ready. Your profile details have been added to the form.');
+    } catch (error) {
+      const message = error.response?.data?.error || error.message || 'Unable to switch account type.';
+      setSubmitError(message);
+      toast.error(message);
+    } finally {
+      setSwitchingAccount(false);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -1127,9 +1201,7 @@ export default function AdvertisePage() {
             : 'Payment confirmed. Your ad is waiting for review.'
         );
       } else if (payload.receiptSubmittedAt) {
-        toast(
-          'Your receipt is received. Bank processing times vary, so payment may take a few business days to appear.'
-        );
+        toast('Receipt received. We review it within 2 hours; bank transfer posting times may vary.');
       } else {
         toast(
           'Payment is not confirmed yet. Bank processing times vary; check the status again once the transfer has had time to appear.'
@@ -1352,9 +1424,12 @@ export default function AdvertisePage() {
                         ? 'Your payment is confirmed. Your ad is reserved for the next available review month. This page will return to a new ad form after the team approves or rejects it.'
                         : 'Your payment is confirmed. Your ad is awaiting review and approval. This page will return to a new ad form after the team approves or rejects it.'
                       : receiptSubmittedAt
-                        ? 'Your receipt has been submitted. We are verifying the transfer; bank processing times vary and it may take a few business days for payment to appear. Once confirmed, your ad will wait for approval. This page will return to a new ad form after the team approves or rejects it.'
+                        ? 'Your receipt has been submitted. We review receipts within 2 hours; bank transfer posting times may vary. Once payment is confirmed, your ad will wait for approval.'
                         : 'Transfer the amount to the bank account below. Add the user ID and submission ID shown below to your transfer notes, then upload your receipt for verification.'}
                   </p>
+                  {receiptSubmittedAt && paymentStatus !== 'paid' ? (
+                    <ReviewCountdown submittedAt={receiptSubmittedAt} />
+                  ) : null}
 
                   {!receiptSubmittedAt && paymentStatus !== 'paid' ? (
                     <>
@@ -1819,21 +1894,84 @@ export default function AdvertisePage() {
                 ) : advertiserAccess === 'required' ? (
                   <div className="mt-12 rounded-2xl bg-slate-50 p-8 sm:p-10">
                     <h3 className="text-xl font-semibold text-slate-900">
-                      An Advertiser account is required
+                      Switch to an Advertiser account
                     </h3>
                     <p className="mt-2 text-sm leading-6 text-slate-600">
                       {accountType
-                        ? `This account is set up as ${accountType}. Sign in with an Advertiser account to submit an ad.`
-                        : 'Choose the Advertiser account type to continue. Account verification is required before an ad can be submitted.'}
+                        ? accountType === 'regular'
+                          ? identityVerified
+                            ? 'Your identity is verified. Switch your account here to continue; your name, phone, and email will be filled into the ad form.'
+                            : accountProfile?.id_verification_status === 'pending'
+                              ? 'Your identity check is under review. Once approved, return here to switch accounts and submit your ad.'
+                              : 'Verify your identity first. After verification is approved, return here to switch accounts and submit your ad.'
+                          : accountType === 'advertiser'
+                              ? accountProfile?.id_verification_status === 'pending'
+                                ? 'Your identity check is under review. You can submit your ad after it is approved.'
+                                : 'Verify your identity to activate this Advertiser account and submit your ad.'
+                              : `This account is set up as ${accountType}. Switch to an Advertiser account to submit an ad.`
+                        : 'Set up an Advertiser account and verify your identity to submit an ad.'}
                     </p>
+                    {accountType === 'regular' && identityVerified && (
+                      <button
+                        type="button"
+                        onClick={switchToAdvertiserAccount}
+                        disabled={switchingAccount}
+                        className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition hover:bg-accent/90 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        {switchingAccount ? 'Switching account…' : 'Switch and continue'}
+                        {!switchingAccount && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
+                      </button>
+                    )}
+                    {accountType === 'regular' && !identityVerified && accountProfile?.id_verification_status !== 'pending' && (
+                      <Link
+                        href="/verify?role=advertiser"
+                        className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition hover:bg-accent/90"
+                      >
+                        Verify identity
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    )}
+                    {accountType === 'regular' && accountProfile?.id_verification_status === 'pending' && (
+                      <Link
+                        href="/verify?role=advertiser"
+                        className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                      >
+                        Check verification
+                      </Link>
+                    )}
+                    {accountType === 'advertiser' &&
+                      !identityVerified &&
+                      accountProfile?.id_verification_status !== 'pending' && (
+                        <Link
+                          href="/verify?role=advertiser"
+                          className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition hover:bg-accent/90"
+                        >
+                          Verify identity
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </Link>
+                      )}
+                    {accountType === 'advertiser' &&
+                      accountProfile?.id_verification_status === 'pending' && (
+                        <Link
+                          href="/verify?role=advertiser"
+                          className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
+                        >
+                          Check verification
+                        </Link>
+                      )}
                     {!accountType && (
                       <Link
                         href="/verify?role=advertiser"
                         className="mt-5 inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-semibold text-white transition hover:bg-accent/90"
                       >
-                        Continue advertiser setup
+                        Set up advertiser account
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                       </Link>
+                    )}
+                    {submitError && (
+                      <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                        {submitError}
+                      </p>
                     )}
                   </div>
                 ) : (

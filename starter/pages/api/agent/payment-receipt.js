@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { readFile } from 'fs/promises';
 import { getDbClient, requireAgentAccountUser } from '../../../lib/apiAuth';
+import { notifyAdmins } from '@/lib/adminNotifications';
 
 export const config = {
   api: {
@@ -137,8 +138,26 @@ export default async function handler(req, res) {
       }
     }
 
+    let adminEmailSent = false;
+    try {
+      const emailResult = await notifyAdmins(db, {
+        subject: 'Agent plan payment receipt is pending review',
+        details: {
+          'Agent account': resolved.user.email || 'Not provided',
+          Plan: plan,
+          Amount: `JMD ${amount.toLocaleString()}`,
+          'Submitted at': submittedAt,
+        },
+      });
+      adminEmailSent = emailResult.failedCount === 0;
+      if (!adminEmailSent) console.error('Agent plan payment notification was not delivered to every recipient.');
+    } catch (emailError) {
+      console.error('Failed to notify admins about pending agent plan payment:', emailError);
+    }
+
     return res.status(200).json({
       success: true,
+      adminEmailSent,
       receipt: {
         submittedAt,
         plan,

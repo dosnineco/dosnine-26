@@ -1,4 +1,5 @@
 import { getDbClient, requireDbUser } from '@/lib/apiAuth';
+import { notifyAdmins } from '@/lib/adminNotifications';
 
 export const config = {
   api: {
@@ -97,7 +98,13 @@ export default async function handler(req, res) {
     if (!['homeowner', 'tenant', 'advertiser', 'agent'].includes(role)) {
       return res.status(400).json({ error: 'Choose a valid account type.' });
     }
-    if (resolved.user.account_type && resolved.user.account_type !== accountType) {
+    const switchingRegularToAdvertiser =
+      resolved.user.account_type === 'regular' && role === 'advertiser';
+    if (
+      resolved.user.account_type &&
+      resolved.user.account_type !== accountType &&
+      !switchingRegularToAdvertiser
+    ) {
       return res.status(409).json({ error: 'This verification does not match your saved account type.' });
     }
 
@@ -176,6 +183,7 @@ export default async function handler(req, res) {
       await validateStoredImage(backPath);
     }
 
+    const submittedAt = new Date().toISOString();
     const updateFields = {
       full_name: fullName,
       phone,
@@ -183,6 +191,7 @@ export default async function handler(req, res) {
       profile_intent: profileIntent,
       identity_verified: false,
       id_verification_status: 'pending',
+      id_verification_submitted_at: submittedAt,
       jamaican_id_number: idNumber,
       verification_role: role,
       verification_front_url: frontPath,
@@ -210,7 +219,31 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ success: true, message: 'Verification submitted for review.' });
+    let adminEmailSent = false;
+    try {
+      const emailResult = await notifyAdmins(db, {
+        subject: 'Identity verification is pending',
+        details: {
+          Name: fullName,
+          Email: resolved.user.email || 'Not provided',
+          Account: role,
+          'Submitted at': submittedAt,
+        },
+      });
+      adminEmailSent = emailResult.failedCount === 0;
+      if (!adminEmailSent) {
+        console.error('Identity verification admin notification was not delivered to every recipient.');
+      }
+    } catch (emailError) {
+      console.error('Failed to notify admins about pending identity verification:', emailError);
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Verification submitted for review.',
+      submittedAt,
+      adminEmailSent,
+    });
   } catch (error) {
     console.error('identity verification error:', error);
     return res.status(500).json({ error: error.message || 'Verification failed' });

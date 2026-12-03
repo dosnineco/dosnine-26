@@ -101,7 +101,7 @@ export default function BuyerPrequalificationPage() {
         <meta name="description" content="Submit your buyer financial readiness assessment securely to Dosnine." />
       </Head>
       <main className="min-h-screen bg-gray-100 px-4 py-8 sm:py-10">
-        <div className="mx-auto max-w-3xl">
+        <div className="mx-auto flex max-w-3xl flex-wrap gap-2">
           <Link
             href="/my-requests"
             className="inline-flex items-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
@@ -109,6 +109,14 @@ export default function BuyerPrequalificationPage() {
             <span aria-hidden="true" className="mr-2">&larr;</span>
             Back to My Requests
           </Link>
+          {isSignedIn && (
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+            >
+              Back to dashboard
+            </Link>
+          )}
         </div>
         {!authLoaded ? (
           <div className="mx-auto mt-5 max-w-3xl rounded-2xl bg-white p-8 text-center text-sm text-gray-600">

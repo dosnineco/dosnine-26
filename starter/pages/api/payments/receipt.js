@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { getDbClient, requireDbUser } from '@/lib/apiAuth';
 import { enforceMethods } from '@/lib/apiSecurity';
+import { notifyAdmins } from '@/lib/adminNotifications';
 import { getPayerReference } from '@/lib/paymentReference';
 import { getRequestUrgencyJmdAmount } from '@/lib/requestUrgencyPricing';
 
@@ -224,8 +225,29 @@ export default async function handler(req, res) {
       .createSignedUrl(path, 3600);
     if (signedReceiptError) throw signedReceiptError;
 
+    let adminEmailSent = false;
+    try {
+      const emailResult = await notifyAdmins(db, {
+        subject: 'Bank transfer payment is pending review',
+        details: {
+          'Payment type': sourceType,
+          'Payment reference': sourceId,
+          'Payer name': payment.payerName || 'Not provided',
+          'Payer email': payment.payerEmail || 'Not provided',
+          Amount: `${payment.currency} ${payment.amount.toLocaleString()}`,
+          'Related IDs': payment.referenceIds.join(', ') || 'None',
+          'Submitted at': submittedAt,
+        },
+      });
+      adminEmailSent = emailResult.failedCount === 0;
+      if (!adminEmailSent) console.error('Payment admin notification was not delivered to every recipient.');
+    } catch (emailError) {
+      console.error('Failed to notify admins about pending bank transfer:', emailError);
+    }
+
     return res.status(200).json({
       success: true,
+      adminEmailSent,
       receipt: {
         id: inserted.id,
         amount: payment.amount,
