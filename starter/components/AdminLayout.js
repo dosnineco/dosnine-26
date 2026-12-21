@@ -15,6 +15,7 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiHome,
+  FiTruck,
   FiExternalLink,
   FiUser,
 } from 'react-icons/fi';
@@ -33,6 +34,7 @@ export default function AdminLayout({ children }) {
     users: 0,
     agents: 0,
     htv: 0,
+    moving: 0,
     buyerPrequalifications: 0,
     payments: 0,
   });
@@ -84,7 +86,7 @@ export default function AdminLayout({ children }) {
         credentials: 'include',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      const [requestsRes, applicationsRes, advertisementsRes, accountsRes, agentsRes, htvRes, buyerPrequalificationsRes, paymentsRes] =
+      const [requestsRes, applicationsRes, advertisementsRes, accountsRes, agentsRes, htvRes, buyerPrequalificationsRes, paymentsRes, movingRes] =
         await Promise.all([
           fetchAdminApi('/api/admin/requests'),
           fetchAdminApi('/api/admin/agent-applications'),
@@ -94,9 +96,10 @@ export default function AdminLayout({ children }) {
           fetchAdminApi('/api/admin/htv-orders'),
           fetchAdminApi('/api/admin/buyer-prequalifications?summary=true'),
           fetchAdminApi('/api/admin/payments'),
+          fetchAdminApi('/api/moving-requests?summary=true'),
         ]);
 
-      const [requestsPayload, applicationsPayload, advertisementsPayload, accountsPayload, agentsPayload, htvPayload, buyerPrequalificationsPayload, paymentsPayload] =
+      const [requestsPayload, applicationsPayload, advertisementsPayload, accountsPayload, agentsPayload, htvPayload, buyerPrequalificationsPayload, paymentsPayload, movingPayload] =
         await Promise.all([
             requestsRes.json().catch(() => null),
             applicationsRes.json().catch(() => null),
@@ -106,6 +109,7 @@ export default function AdminLayout({ children }) {
             htvRes.json().catch(() => null),
             buyerPrequalificationsRes.json().catch(() => null),
             paymentsRes.json().catch(() => null),
+            movingRes.json().catch(() => null),
           ]);
 
       setCounts((current) => ({
@@ -137,6 +141,9 @@ export default function AdminLayout({ children }) {
               (item) => String(item?.status || 'pending').toLowerCase() !== 'completed'
             ).length
           : current.htv,
+        moving: movingRes.ok && Array.isArray(movingPayload?.requests)
+          ? movingPayload.requests.filter((item) => !['paid', 'cancelled'].includes(String(item?.status || '').toLowerCase())).length
+          : current.moving,
         buyerPrequalifications: buyerPrequalificationsRes.ok && buyerPrequalificationsPayload?.success
           ? Number(buyerPrequalificationsPayload.pendingDocumentCount) || 0
           : current.buyerPrequalifications,
@@ -196,6 +203,7 @@ export default function AdminLayout({ children }) {
       badge: counts.applications,
     },
     { href: '/admin/htv', label: 'HTV', icon: FiPackage, badge: counts.htv },
+    { href: '/admin/moving', label: 'Moving', icon: FiTruck, badge: counts.moving },
     { href: '/admin/submitted-visitors', label: 'Submitted Visitors', icon: FiMail, badge: counts.submittedVisitors },
 
     { href: '/admin/newsletter', label: 'Newsletter', icon: FiMail },

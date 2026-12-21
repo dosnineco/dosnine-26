@@ -15,8 +15,6 @@ const BUDGET_RANGES = {
   rent: { min: 50000, max: 4000000, step: 10000 },
   buy: { min: 7000000, max: 200000000, step: 1000000 },
   sell: { min: 500000, max: 300000000, step: 100000 },
-  lease: { min: 50000, max: 10000000, step: 10000 },
-  valuation: { min: 500000, max: 300000000, step: 100000 },
   default: { min: 500000, max: 100000000, step: 10000 }
 };
 
@@ -37,7 +35,7 @@ export default function RequestAgentPage() {
     name: '',
     email: '',
     phone: '',
-    requestType: '', // buy, sell, rent, lease, valuation
+    requestType: '', // buy, sell, rent, removal_haulage
     propertyType: 'house', // lowercase to match database constraint
     location: '',
     budgetMin: '',
@@ -109,7 +107,7 @@ export default function RequestAgentPage() {
 
     setFormData(prev => ({
       ...prev,
-      requestType: ['buy', 'rent', 'sell', 'lease', 'valuation'].includes(requestType)
+      requestType: ['buy', 'rent', 'sell', 'removal_haulage'].includes(requestType)
         ? requestType
         : prev.requestType,
       location: prev.location || [location, parish].filter(Boolean).join(', '),
@@ -288,6 +286,15 @@ export default function RequestAgentPage() {
     // Validate current step
     if (step === 1 && (!formData.name || !formData.email || !formData.phone || !formData.requestType)) {
       toast.error('Please fill in all required fields');
+      return;
+    }
+    if (step === 1 && formData.requestType === 'removal_haulage') {
+      sessionStorage.setItem('moving-service-contact', JSON.stringify({
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+      }));
+      router.push('/moving-services');
       return;
     }
     if (step === 2 && (!formData.propertyType || !formData.location)) {
@@ -535,24 +542,29 @@ export default function RequestAgentPage() {
                 </label>
 
                 <div className="grid grid-cols-2 gap-4">
-                  {["buy", "rent", "sell", "lease", "valuation"].map(type => (
+                  {[
+                    { value: 'buy', label: 'Buy' },
+                    { value: 'rent', label: 'Rent' },
+                    { value: 'sell', label: 'Sell' },
+                    { value: 'removal_haulage', label: 'Removal / Haulage' },
+                  ].map(({ value, label }) => (
                     <button
-                      key={type}
+                      key={value}
                       type="button"
                       onClick={() =>
                         setFormData(prev => ({
                           ...prev,
-                          requestType: type
+                          requestType: value
                         }))
                       }
                       className={`px-5 py-4 rounded-lg border-2 font-semibold transition
                         ${
-                          formData.requestType === type
+                          formData.requestType === value
                             ? "border-accent bg-accent/10 text-accent"
                             : "border-gray-300 text-gray-700 hover:border-accent hover:bg-accent/5"
                         }`}
                     >
-                      {type.charAt(0).toUpperCase() + type.slice(1)}
+                      {label}
                     </button>
                   ))}
                 </div>

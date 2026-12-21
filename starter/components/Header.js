@@ -16,6 +16,7 @@ import {
   User,
   LogIn,
   LayoutDashboard,
+  Truck,
 } from 'lucide-react';
 
 /* Routes where the header should be transparent over a dark hero */
@@ -60,6 +61,7 @@ export default function Header() {
   const navItems = [
     { href: '/listing', label: 'Properties', icon: Building2 },
     { href: '/request', label: 'Requests', icon: Search },
+    { href: '/moving-services', label: 'Removal / Haulage', icon: Truck },
     { href: '/agent/signup', label: 'Become an Agent', icon: Home },
     { href: '/advertise', label: 'Advertise', icon: User },
   ];
